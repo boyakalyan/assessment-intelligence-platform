@@ -195,7 +195,9 @@ export default function CandidateWorkspace({ user, onSignOut }: { user: User; on
     return <main className="test-shell">
       <header className="test-topbar"><button className="test-brand" onClick={() => void returnHome()}><span className="brand-mark">A</span><span>Anshumat<span className="brand-sub">ASSESSMENT PLATFORM</span></span></button><div className="test-title"><strong>{payload.attempt.assessment_title}</strong><small>{question?.section_title ?? 'Assessment'}</small></div><div className={secondsRemaining !== null && secondsRemaining < 300 ? 'timer timer-warning' : 'timer'}><Clock3 size={18} /><div><small>TIME LEFT</small><strong>{secondsRemaining === null ? 'No limit' : formatTime(secondsRemaining)}</strong></div></div></header>
       {error && <div role="alert" className="alert alert-error test-alert">{error}</div>}
-      <div className="test-progress"><span style={{ width: `${pct}%` }} /></div>
+      <div className="test-progress">
+  <span style={{ width: `${pct}%` }} />
+</div>
       <div className="test-layout"><section className="test-question-area"><div className="test-meta"><span>QUESTION {current + 1} <span className="muted">/ {payload.questions.length}</span></span><span>{question?.allocated_marks} marks</span></div><h1>{question?.stem}</h1><p className="answer-hint">{question?.question_type === 'mcq_multi' ? 'Select all correct answers.' : question?.question_type === 'likert' ? 'Choose the response that best reflects your view.' : 'Choose one answer.'}</p><div className="answer-list">{question?.options.map((option, index) => {
           const isSelected = selected.includes(option.id)
           const multi = question.question_type === 'mcq_multi'
