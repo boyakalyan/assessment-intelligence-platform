@@ -17,9 +17,12 @@ export default function CandidateWorkspace({ user, onSignOut }: { user: User; on
   const [now, setNow] = useState(Date.now())
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [failedSaveCount, setFailedSaveCount] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const failedSaveIds = useRef(new Set<string>())
+  const pendingSaves = useRef(0)
   const submitLock = useRef(false)
 
   const deadline = useMemo(() => {
@@ -56,7 +59,8 @@ export default function CandidateWorkspace({ user, onSignOut }: { user: User; on
 
   const finishAttempt = useCallback(async (confirmSubmit: boolean) => {
     if (!payload || submitLock.current) return
-    if (confirmSubmit && !window.confirm('Submit this assessment now? Your answers will be scored by the platform.')) return
+    const confirmation = failedSaveIds.current.size > 0 ? 'Some answers failed to save. Submit the saved answers anyway?' : 'Submit this assessment now? Your answers will be scored by the platform.'
+    if (confirmSubmit && !window.confirm(confirmation)) return
     submitLock.current = true
     setSubmitting(true)
     setError('')
@@ -129,6 +133,7 @@ export default function CandidateWorkspace({ user, onSignOut }: { user: User; on
     const question = payload.questions[questionIndex]
     const response = { selected_option_ids: selectedOptionIds, likert_value: null, is_flagged: flagged }
     setPayload((previous) => previous ? ({ ...previous, questions: previous.questions.map((item, index) => index === questionIndex ? { ...item, response } : item) }) : previous)
+    pendingSaves.current += 1
     setSaving(true)
     saveQueue.current = saveQueue.current.then(async () => {
       const saved = await request<{ selected_option_ids: string[] | null; likert_value: number | null; is_flagged: boolean }>(`/attempts/${payload.attempt.id}/responses`, {
@@ -136,9 +141,17 @@ export default function CandidateWorkspace({ user, onSignOut }: { user: User; on
         body: JSON.stringify({ attempt_question_id: question.attempt_question_id, selected_option_ids: selectedOptionIds, is_flagged: flagged }),
       })
       setPayload((previous) => previous ? ({ ...previous, questions: previous.questions.map((item) => item.attempt_question_id === question.attempt_question_id ? { ...item, response: saved } : item) }) : previous)
+      failedSaveIds.current.delete(question.attempt_question_id)
+      setFailedSaveCount(failedSaveIds.current.size)
+      if (failedSaveIds.current.size === 0) setError((currentError) => currentError.startsWith('Answer save failed') ? '' : currentError)
     }).catch((reason: unknown) => {
+      failedSaveIds.current.add(question.attempt_question_id)
+      setFailedSaveCount(failedSaveIds.current.size)
       setError(reason instanceof Error ? `Answer save failed: ${reason.message}` : 'Answer save failed')
-    }).finally(() => setSaving(false))
+    }).finally(() => {
+      pendingSaves.current -= 1
+      setSaving(pendingSaves.current > 0)
+    })
   }
 
   function chooseOption(questionIndex: number, optionId: string) {
@@ -179,7 +192,7 @@ export default function CandidateWorkspace({ user, onSignOut }: { user: User; on
           const isSelected = selected.includes(option.id)
           const multi = question.question_type === 'mcq_multi'
           return <button key={option.id} className={isSelected ? 'answer-option selected' : 'answer-option'} onClick={() => chooseOption(current, option.id)}><span className={multi ? 'answer-marker checkbox-marker' : 'answer-marker'}>{isSelected ? <Check size={16} /> : String.fromCharCode(65 + index)}</span><span>{option.option_text}</span></button>
-        })}</div><div className="test-controls"><button className="button button-secondary" disabled={current === 0 || !canNavigateBackward} onClick={() => setCurrent((index) => Math.max(0, index - 1))}><ArrowLeft size={17} />Previous</button><button className={question?.response?.is_flagged ? 'button button-flagged' : 'button button-secondary'} onClick={() => toggleFlag(current)}><Flag size={16} />{question?.response?.is_flagged ? 'Flagged for review' : 'Mark for review'}</button>{current < payload.questions.length - 1 ? <button className="button button-primary" onClick={() => setCurrent((index) => Math.min(payload.questions.length - 1, index + 1))}>Next<ArrowRight size={17} /></button> : <button className="button button-primary" disabled={submitting} onClick={() => void finishAttempt(true)}><Send size={16} />{submitting ? 'Submitting…' : 'Submit assessment'}</button>}</div><div className="save-indicator"><span className={saving ? 'save-dot saving' : 'save-dot'} />{saving ? 'Saving response…' : 'Responses saved to your attempt'}</div></section>
+        })}</div><div className="test-controls"><button className="button button-secondary" disabled={current === 0 || !canNavigateBackward} onClick={() => setCurrent((index) => Math.max(0, index - 1))}><ArrowLeft size={17} />Previous</button><button className={question?.response?.is_flagged ? 'button button-flagged' : 'button button-secondary'} onClick={() => toggleFlag(current)}><Flag size={16} />{question?.response?.is_flagged ? 'Flagged for review' : 'Mark for review'}</button>{current < payload.questions.length - 1 ? <button className="button button-primary" onClick={() => setCurrent((index) => Math.min(payload.questions.length - 1, index + 1))}>Next<ArrowRight size={17} /></button> : <button className="button button-primary" disabled={submitting} onClick={() => void finishAttempt(true)}><Send size={16} />{submitting ? 'Submitting…' : 'Submit assessment'}</button>}</div><div className="save-indicator"><span className={saving ? 'save-dot saving' : failedSaveCount > 0 ? 'save-dot save-error' : 'save-dot'} />{saving ? 'Saving response…' : failedSaveCount > 0 ? `${failedSaveCount} response(s) failed to save. Retry before leaving.` : 'Responses saved to your attempt'}</div></section>
         <aside className="question-nav"><div className="panel-heading"><div><h3>Question navigator</h3><p>{answeredCount} of {payload.questions.length} answered</p></div></div><div className="question-grid">{payload.questions.map((item, index) => <button key={item.attempt_question_id} aria-label={`Question ${index + 1}${item.response?.is_flagged ? ', flagged' : ''}`} className={`question-number ${index === current ? 'current' : ''} ${(item.response?.selected_option_ids?.length ?? 0) > 0 ? 'answered' : ''} ${item.response?.is_flagged ? 'flagged' : ''}`} onClick={() => { if (canNavigateBackward || index >= current) setCurrent(index) }} disabled={!canNavigateBackward && index < current}>{index + 1}</button>)}</div><div className="legend"><span><i className="legend-answered" />Answered</span><span><i className="legend-flag" />Review</span></div><button className="button button-secondary full-button" disabled={submitting} onClick={() => void finishAttempt(true)}><Send size={16} />Submit assessment</button></aside></div>
     </main>
   }

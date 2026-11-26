@@ -233,6 +233,7 @@ td strong { color: #304d54; font-size: 11px; }
 .save-indicator { display: flex; align-items: center; gap: 7px; margin-top: 15px; color: #9aa8aa; font-size: 9px; }
 .save-dot { width: 6px; height: 6px; border-radius: 50%; background: #43b88c; }
 .save-dot.saving { background: #e8aa4f; animation: pulse 1s infinite alternate; }
+.save-dot.save-error { background: #d65b57; }
 @keyframes pulse { to { opacity: .35; } }
 .question-nav { align-self: start; padding: 18px; border: 1px solid var(--line); border-radius: 11px; background: white; box-shadow: 0 5px 20px rgba(24,55,62,.035); }
 .question-nav .panel-heading { margin-bottom: 17px; }
