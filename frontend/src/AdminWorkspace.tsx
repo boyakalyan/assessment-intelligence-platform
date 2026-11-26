@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState, type FormEvent } from 'react'
-import { Archive, BarChart3, BookOpen, Check, ChevronDown, CirclePlus, ClipboardList, LayoutDashboard, LogOut, Search, Users } from 'lucide-react'
+import { Archive, BarChart3, BookOpen, Check, ChevronDown, CirclePlus, ClipboardList, LayoutDashboard, LogOut, Pencil, Search, Users } from 'lucide-react'
 import { type Assessment, type Blueprint, type Category, type Question, type User, request } from './api'
 
 type Page = 'overview' | 'assessments' | 'questions' | 'candidates' | 'results'
@@ -96,7 +96,7 @@ export default function AdminWorkspace({ user, onSignOut }: { user: User; onSign
         </a>
         <div className="side-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Administration">
-          {nav.map(({ id, label, icon: Icon }) => <button key={id} className={page === id ? 'nav-item active' : 'nav-item'} onClick={() => { setPage(id); setSelectedAssessment(null); setError(''); setNotice('') }}><Icon size={18} /><span>{label}</span>{id === 'results' && results.length > 0 && <span className="nav-count">{results.length}</span>}</button>)}
+          {nav.map(({ id, label, icon: Icon }) => <button key={id} aria-label={label} title={label} className={page === id ? 'nav-item active' : 'nav-item'} onClick={() => { setPage(id); setSelectedAssessment(null); setError(''); setNotice('') }}><Icon size={18} /><span>{label}</span>{id === 'results' && results.length > 0 && <span className="nav-count">{results.length}</span>}</button>)}
         </nav>
         <div className="sidebar-bottom">
           <div className="profile"><span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span><div><strong>{user.name}</strong><small>Administrator</small></div></div>
@@ -105,7 +105,7 @@ export default function AdminWorkspace({ user, onSignOut }: { user: User; onSign
       </aside>
 
       <main className="main-area">
-        <header className="topbar"><div><span className="eyebrow">ANSHUMAT FOUNDATION / ADMIN</span><h1>{title}</h1></div><div className="topbar-right"><span className="live-dot">{loading ? 'Connecting API' : error ? 'API attention' : 'Live data'}</span><button className="icon-button" aria-label="Refresh data" onClick={() => void loadData()}><ChevronDown size={18} className="refresh-icon" /></button></div></header>
+        <header className="topbar"><div><span className="eyebrow">ANSHUMAT FOUNDATION / ADMIN</span><h1>{title}</h1></div><div className="topbar-right"><span className="live-dot">{loading ? 'Connecting API' : error ? 'API attention' : 'Live data'}</span><button className="icon-button" aria-label="Refresh data" onClick={() => void loadData()}><ChevronDown size={18} className="refresh-icon" /></button><button className="icon-button" aria-label="Sign out" onClick={onSignOut}><LogOut size={17} /></button></div></header>
         <section className="content-area">
           {error && <div role="alert" className="alert alert-error">{error}</div>}
           {notice && <div role="status" className="alert alert-success"><Check size={17} />{notice}</div>}
@@ -245,6 +245,7 @@ function AssessmentPage({ assessments, categories, selected, report, saving, onO
 
 function QuestionPage({ questions, categories, search, onSearch, saving, onRun, onReload }: { questions: Question[]; categories: Category[]; search: string; onSearch: (value: string) => void; saving: boolean; onRun: (action: () => Promise<void>, successMessage: string) => Promise<void>; onReload: () => Promise<void> }) {
   const [formOpen, setFormOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [categoryOpen, setCategoryOpen] = useState(false)
   const [categoryName, setCategoryName] = useState('')
   const [categoryType, setCategoryType] = useState<Category['type']>('topic')
@@ -267,11 +268,23 @@ function QuestionPage({ questions, categories, search, onSearch, saving, onRun, 
     }, 'Category created.')
   }
 
-  async function createQuestion(event: FormEvent) {
+  function editQuestion(question: Question) {
+    setEditingId(question.id)
+    setCategory(question.category_id)
+    setStem(question.stem)
+    setKind(question.question_type)
+    setDifficulty(question.difficulty)
+    setMarks(String(question.default_marks))
+    setNegative(String(question.negative_marks))
+    setOptions(question.options.map((option) => option.option_text))
+    setCorrectOptions(question.options.flatMap((option, index) => option.is_correct ? [index] : []))
+    setFormOpen(true)
+  }
+
+  async function saveQuestion(event: FormEvent) {
     event.preventDefault()
     const cleanOptions = options.map((option) => option.trim())
     if (cleanOptions.some((option) => !option)) return
-    if ((kind === 'mcq_single' || kind === 'sjt') && Number(negative) > 0 && kind === 'sjt') return
     const payload = {
       category_id: category,
       stem,
@@ -280,22 +293,22 @@ function QuestionPage({ questions, categories, search, onSearch, saving, onRun, 
       default_marks: Number(marks),
       negative_marks: kind === 'sjt' || kind === 'likert' ? 0 : Number(negative),
       options: cleanOptions.map((option_text, index) => ({ option_text, display_order: index + 1, is_correct: kind === 'likert' ? false : correctOptions.includes(index), ...(kind === 'likert' ? { likert_value: index + 1 } : {}) })),
-      dimension_mappings: [],
     }
     await onRun(async () => {
-      await request<Question>('/admin/questions', { method: 'POST', body: JSON.stringify(payload) })
-      setStem(''); setOptions(['', '', '', '']); setFormOpen(false)
+      const url = editingId ? `/admin/questions/${editingId}` : '/admin/questions'
+      await request<Question>(url, { method: editingId ? 'PATCH' : 'POST', body: JSON.stringify(payload) })
+      setEditingId(null); setStem(''); setOptions(['', '', '', '']); setCorrectOptions([0]); setFormOpen(false)
       await onReload()
-    }, 'Question added to the bank.')
+    }, editingId ? 'Question updated.' : 'Question added to the bank.')
   }
 
   return <>
-    <div className="section-toolbar"><div><h2>Question bank</h2><p className="muted">Manage active items used by assessment blueprints.</p></div><div className="toolbar-actions"><button className="button button-secondary" onClick={() => setCategoryOpen((open) => !open)}>New category</button><button className="button button-primary" onClick={() => setFormOpen((open) => !open)}><CirclePlus size={17} />Add question</button></div></div>{categoryOpen && <form className="panel form-panel" onSubmit={(event) => void createCategory(event)}><div className="form-grid"><label>Category name<input required minLength={2} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g. Data Structures" /></label><label>Category type<select value={categoryType} onChange={(event) => setCategoryType(event.target.value as Category['type'])}>{['domain', 'topic', 'skill', 'sub_skill'].map((type) => <option key={type}>{type}</option>)}</select></label></div><button className="button button-primary" disabled={saving}>Create category</button></form>}
-    {formOpen && <form className="panel form-panel" onSubmit={(event) => void createQuestion(event)}><div className="panel-heading"><div><h3>Create question</h3><p>Correct answers are only sent to the admin API.</p></div></div><div className="form-grid"><label className="span-two">Question prompt<textarea required minLength={5} rows={3} value={stem} onChange={(event) => setStem(event.target.value)} placeholder="Enter a clear question prompt" /></label><label>Category<select required value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Choose category</option>{categories.filter((item) => bool(item.is_active)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Question type<select value={kind} onChange={(event) => setKind(event.target.value as Question['question_type'])}>{[['mcq_single', 'Single answer'], ['mcq_multi', 'Multiple answer'], ['likert', 'Likert scale'], ['sjt', 'Situational judgement']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Difficulty<select value={difficulty} onChange={(event) => setDifficulty(event.target.value as Question['difficulty'])}>{['easy', 'medium', 'hard', 'expert'].map((item) => <option key={item}>{item}</option>)}</select></label><label>Marks<input type="number" min="1" required value={marks} onChange={(event) => setMarks(event.target.value)} /></label><label>Negative marks<input type="number" min="0" step="0.25" disabled={kind === 'sjt' || kind === 'likert'} value={kind === 'sjt' || kind === 'likert' ? '0' : negative} onChange={(event) => setNegative(event.target.value)} /></label></div><div className="option-editor"><h4>Answer options {kind === 'likert' && <small className="muted">(scale values 1 to 4)</small>}</h4>{options.map((option, index) => <div className="option-row" key={index}><input required aria-label={`Option ${index + 1}`} value={option} onChange={(event) => setOptions((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} /><label className="radio-label"><input type={kind === 'mcq_multi' ? 'checkbox' : 'radio'} name="correct-answer" checked={kind !== 'likert' && correctOptions.includes(index)} disabled={kind === 'likert'} onChange={() => setCorrectOptions((current) => kind === 'mcq_multi' ? current.includes(index) ? current.filter((value) => value !== index) : [...current, index] : [index])} />{kind === 'likert' ? `Value ${index + 1}` : 'Correct'}</label></div>)}</div><button className="button button-primary" disabled={saving}>Save question</button></form>}
-    <div className="panel table-panel"><div className="table-toolbar"><div className="search-box"><Search size={17} /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search question text" /></div><span className="muted">{visible.length} questions</span></div><div className="table-scroll"><table><thead><tr><th>Question</th><th>Category</th><th>Type</th><th>Level</th><th>Options</th><th /></tr></thead><tbody>{visible.map((question) => <tr key={question.id}><td className="question-cell">{question.stem}</td><td>{question.category_name ?? categories.find((item) => item.id === question.category_id)?.name ?? '—'}</td><td><span className="tag">{question.question_type.replace('_', ' ')}</span></td><td><span className="capitalize">{question.difficulty}</span></td><td>{question.options.length}</td><td><button className="icon-button danger-hover" title="Archive question" aria-label={`Archive question ${question.stem}`} onClick={() => void onRun(async () => { await request(`/admin/questions/${question.id}/archive`, { method: 'PATCH', body: JSON.stringify({ is_archived: true }) }); await onReload() }, 'Question archived.')}><Archive size={16} /></button></td></tr>)}</tbody></table></div>{visible.length === 0 && <Empty text="No matching questions found." />}</div>
+    <div className="section-toolbar"><div><h2>Question bank</h2><p className="muted">Manage active items used by assessment blueprints.</p></div><div className="toolbar-actions"><button className="button button-secondary" onClick={() => setCategoryOpen((open) => !open)}>New category</button><button className="button button-primary" onClick={() => { setEditingId(null); setFormOpen((open) => !open) }}><CirclePlus size={17} />Add question</button></div></div>
+    {categoryOpen && <form className="panel form-panel" onSubmit={(event) => void createCategory(event)}><div className="form-grid"><label>Category name<input required minLength={2} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g. Data Structures" /></label><label>Category type<select value={categoryType} onChange={(event) => setCategoryType(event.target.value as Category['type'])}>{['domain', 'topic', 'skill', 'sub_skill'].map((type) => <option key={type}>{type}</option>)}</select></label></div><button className="button button-primary" disabled={saving}>Create category</button></form>}
+    {formOpen && <form className="panel form-panel" onSubmit={(event) => void saveQuestion(event)}><div className="panel-heading"><div><h3>{editingId ? 'Edit question' : 'Create question'}</h3><p>Question details are validated and saved by the backend.</p></div></div><div className="form-grid"><label className="span-two">Question prompt<textarea required minLength={5} rows={3} value={stem} onChange={(event) => setStem(event.target.value)} placeholder="Enter a clear question prompt" /></label><label>Category<select required value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Choose category</option>{categories.filter((item) => bool(item.is_active)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Question type<select value={kind} onChange={(event) => setKind(event.target.value as Question['question_type'])}>{[['mcq_single', 'Single answer'], ['mcq_multi', 'Multiple answer'], ['likert', 'Likert scale'], ['sjt', 'Situational judgement']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Difficulty<select value={difficulty} onChange={(event) => setDifficulty(event.target.value as Question['difficulty'])}>{['easy', 'medium', 'hard', 'expert'].map((item) => <option key={item}>{item}</option>)}</select></label><label>Marks<input type="number" min="1" required value={marks} onChange={(event) => setMarks(event.target.value)} /></label><label>Negative marks<input type="number" min="0" step="0.25" disabled={kind === 'sjt' || kind === 'likert'} value={kind === 'sjt' || kind === 'likert' ? '0' : negative} onChange={(event) => setNegative(event.target.value)} /></label></div><div className="option-editor"><h4>Answer options {kind === 'likert' && <small className="muted">(scale values 1 to 5)</small>}</h4><button type="button" className="text-button" disabled={options.length >= 5} onClick={() => setOptions((current) => [...current, ''])}>+ Add option</button>{options.map((option, index) => <div className="option-row" key={index}><input required aria-label={`Option ${index + 1}`} value={option} onChange={(event) => setOptions((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} /><label className="radio-label"><input type={kind === 'mcq_multi' ? 'checkbox' : 'radio'} name="correct-answer" checked={kind !== 'likert' && correctOptions.includes(index)} disabled={kind === 'likert'} onChange={() => setCorrectOptions((current) => kind === 'mcq_multi' ? current.includes(index) ? current.filter((value) => value !== index) : [...current, index] : [index])} />{kind === 'likert' ? `Value ${index + 1}` : 'Correct'}</label><button type="button" className="icon-button danger-hover" aria-label={`Remove option ${index + 1}`} disabled={options.length <= 2} onClick={() => setOptions((current) => current.filter((_, itemIndex) => itemIndex !== index))}>×</button></div>)}</div><button className="button button-primary" disabled={saving}>{editingId ? 'Save changes' : 'Save question'}</button></form>}
+    <div className="panel table-panel"><div className="table-toolbar"><div className="search-box"><Search size={17} /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search question text" /></div><span className="muted">{visible.length} questions</span></div><div className="table-scroll"><table><thead><tr><th>Question</th><th>Category</th><th>Type</th><th>Level</th><th>Options</th><th /></tr></thead><tbody>{visible.map((question) => <tr key={question.id}><td className="question-cell">{question.stem}</td><td>{question.category_name ?? categories.find((item) => item.id === question.category_id)?.name ?? '—'}</td><td><span className="tag">{question.question_type.replace('_', ' ')}</span></td><td><span className="capitalize">{question.difficulty}</span></td><td>{question.options.length}</td><td><div className="row-actions"><button className="icon-button" title="Edit question" aria-label={`Edit question ${question.stem}`} onClick={() => editQuestion(question)}><Pencil size={15} /></button><button className="icon-button danger-hover" title="Archive question" aria-label={`Archive question ${question.stem}`} onClick={() => void onRun(async () => { await request(`/admin/questions/${question.id}/archive`, { method: 'PATCH', body: JSON.stringify({ is_archived: true }) }); await onReload() }, 'Question archived.')}><Archive size={16} /></button></div></td></tr>)}</tbody></table></div>{visible.length === 0 && <Empty text="No matching questions found." />}</div>
   </>
 }
-
 function CandidatePage({ candidates, saving, onRun, onReload }: { candidates: Candidate[]; saving: boolean; onRun: (action: () => Promise<void>, successMessage: string) => Promise<void>; onReload: () => Promise<void> }) {
   return <><div className="section-toolbar"><div><h2>Candidate accounts</h2><p className="muted">View candidates and control account access.</p></div><span className="pill pill-neutral">{candidates.length} total</span></div><div className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Account</th><th>Access</th></tr></thead><tbody>{candidates.map((candidate) => <tr key={candidate.id}><td><strong>{candidate.name}</strong></td><td>{candidate.email}</td><td><span className={bool(candidate.is_active) ? 'pill pill-green' : 'pill pill-red'}>{bool(candidate.is_active) ? 'Active' : 'Disabled'}</span></td><td><button className="text-button" disabled={saving} onClick={() => void onRun(async () => { await request(`/admin/candidates/${candidate.id}/status`, { method: 'PATCH', body: JSON.stringify({ is_active: !bool(candidate.is_active) }) }); await onReload() }, bool(candidate.is_active) ? 'Candidate access disabled.' : 'Candidate access restored.')}>{bool(candidate.is_active) ? 'Disable access' : 'Enable access'}</button></td></tr>)}</tbody></table></div>{candidates.length === 0 && <Empty text="No candidate accounts found." />}</div></>
 }
@@ -305,6 +318,8 @@ function ResultsPage({ results }: { results: ResultRow[] }) {
 }
 
 function Empty({ text }: { text: string }) { return <div className="empty-state"><span className="empty-mark">—</span><p>{text}</p></div> }
+
+
 
 
 

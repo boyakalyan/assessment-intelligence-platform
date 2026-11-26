@@ -341,3 +341,15 @@ td strong { color: #304d54; font-size: 11px; }
   .result-metrics { grid-template-columns: 1fr; }
   .result-metrics div { padding: 8px; border-bottom: 1px solid #eff3f2; }
 }
+.toolbar-actions, .row-actions { display: flex; align-items: center; gap: 9px; }
+.settings-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; padding: 14px; border: 1px solid #edf2f1; border-radius: 9px; background: #fcfdfd; }
+.settings-form .edit-description { grid-column: span 2; }
+.checkbox-setting { display: flex; align-items: center; gap: 8px; align-self: center; color: #647d81; }
+.checkbox-setting input { width: auto; accent-color: var(--teal); }
+@media (max-width: 760px) {
+  .toolbar-actions { width: 100%; }
+  .toolbar-actions .button { flex: 1; }
+  .settings-form { grid-template-columns: 1fr; }
+  .settings-form .edit-description { grid-column: auto; }
+  .row-actions { gap: 5px; }
+}
