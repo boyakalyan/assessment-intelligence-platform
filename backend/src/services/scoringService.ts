@@ -1,4 +1,4 @@
-import { DbAdapter } from '../config/database';
+﻿import { DbAdapter } from '../config/database';
 import { AssessmentRepo } from '../repositories/assessmentRepo';
 import { AttemptRepo } from '../repositories/attemptRepo';
 import { QuestionRepo } from '../repositories/questionRepo';
@@ -166,7 +166,7 @@ export class ScoringService {
         if (qSnap.question_type === 'likert') {
           maxPossibleUnit = 5;
           if (resp?.likert_value !== null && resp?.likert_value !== undefined || selectedIds.length > 0) {
-            effectiveRaw = isReversed ? 5 - rawUnitScore : rawUnitScore;
+            effectiveRaw = isReversed ? 6 - rawUnitScore : rawUnitScore;
           } else {
             effectiveRaw = 0;
           }

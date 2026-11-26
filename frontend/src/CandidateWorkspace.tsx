@@ -82,11 +82,18 @@ export default function CandidateWorkspace({ user, onSignOut }: { user: User; on
     if (page === 'test' && secondsRemaining === 0 && !submitting) void finishAttempt(false)
   }, [page, secondsRemaining, submitting, finishAttempt])
 
+  function resetAttemptState() {
+    submitLock.current = false
+    failedSaveIds.current.clear()
+    setFailedSaveCount(0)
+  }
+
   async function begin(assessmentId: string) {
     setError('')
     setLoading(true)
     try {
       const next = await request<AttemptPayload>(`/assessments/${assessmentId}/attempts`, { method: 'POST' })
+      resetAttemptState()
       setPayload(next)
       setCurrent(0)
       setNow(Date.now())
@@ -103,6 +110,7 @@ export default function CandidateWorkspace({ user, onSignOut }: { user: User; on
     setLoading(true)
     try {
       const next = await request<AttemptPayload>(`/attempts/${attemptId}`)
+      resetAttemptState()
       setPayload(next)
       setCurrent(0)
       setNow(Date.now())
