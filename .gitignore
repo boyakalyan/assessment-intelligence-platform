@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Compiled output and bundler caches
+dist/
+**/dist/
+coverage/
+.vite/
+**/.vite/
+*.tsbuildinfo
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Unused Vite starter assets
+frontend/src/assets/
+frontend/public/
+frontend/README.md
