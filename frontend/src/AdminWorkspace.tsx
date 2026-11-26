@@ -105,7 +105,7 @@ export default function AdminWorkspace({ user, onSignOut }: { user: User; onSign
       </aside>
 
       <main className="main-area">
-        <header className="topbar"><div><span className="eyebrow">ANSHUMAT FOUNDATION / ADMIN</span><h1>{title}</h1></div><div className="topbar-right"><span className="live-dot">API connected</span><button className="icon-button" aria-label="Refresh data" onClick={() => void loadData()}><ChevronDown size={18} className="refresh-icon" /></button></div></header>
+        <header className="topbar"><div><span className="eyebrow">ANSHUMAT FOUNDATION / ADMIN</span><h1>{title}</h1></div><div className="topbar-right"><span className="live-dot">{loading ? 'Connecting API' : error ? 'API attention' : 'Live data'}</span><button className="icon-button" aria-label="Refresh data" onClick={() => void loadData()}><ChevronDown size={18} className="refresh-icon" /></button></div></header>
         <section className="content-area">
           {error && <div role="alert" className="alert alert-error">{error}</div>}
           {notice && <div role="status" className="alert alert-success"><Check size={17} />{notice}</div>}
@@ -153,11 +153,29 @@ function AssessmentPage({ assessments, categories, selected, report, saving, onO
   const [description, setDescription] = useState('')
   const [assessmentType, setAssessmentType] = useState<Assessment['assessment_type']>('technical')
   const [minutes, setMinutes] = useState('60')
+  const [editTitle, setEditTitle] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [editMinutes, setEditMinutes] = useState('60')
+  const [editType, setEditType] = useState<Assessment['assessment_type']>('technical')
+  const [allowBack, setAllowBack] = useState(true)
+  const [shuffle, setShuffle] = useState(true)
   const [sectionTitle, setSectionTitle] = useState('General section')
   const [blueprintCategory, setBlueprintCategory] = useState('')
+  const [blueprintSection, setBlueprintSection] = useState('')
   const [blueprintDifficulty, setBlueprintDifficulty] = useState('')
   const [questionCount, setQuestionCount] = useState('1')
-  const marks = '1'
+  const [marks, setMarks] = useState('1')
+  const [negative, setNegative] = useState('0')
+
+  useEffect(() => {
+    if (!selected) return
+    setEditTitle(selected.title)
+    setEditDescription(selected.description ?? '')
+    setEditMinutes(String(selected.total_time_minutes ?? 60))
+    setEditType(selected.assessment_type)
+    setAllowBack(bool(selected.allow_back_navigation))
+    setShuffle(bool(selected.shuffle_questions))
+  }, [selected?.id])
 
   async function createAssessment(event: FormEvent) {
     event.preventDefault()
@@ -168,11 +186,20 @@ function AssessmentPage({ assessments, categories, selected, report, saving, onO
     }, 'Assessment created. Configure sections and blueprint before publishing.')
   }
 
+  async function saveAssessment(event: FormEvent) {
+    event.preventDefault()
+    if (!selected) return
+    await onRun(async () => {
+      await request(`/admin/assessments/${selected.id}`, { method: 'PATCH', body: JSON.stringify({ title: editTitle, description: editDescription || null, assessment_type: editType, total_time_minutes: Number(editMinutes), allow_back_navigation: allowBack, shuffle_questions: shuffle }) })
+      await onReloadSelected(selected.id)
+    }, 'Assessment settings saved.')
+  }
+
   async function addSection(event: FormEvent) {
     event.preventDefault()
     if (!selected) return
     await onRun(async () => {
-      await request(`/admin/assessments/${selected.id}/sections`, { method: 'POST', body: JSON.stringify({ title: sectionTitle, display_order: selected.sections.length + 1, time_limit_minutes: null, marks_per_question: Number(marks), negative_marks: 0, shuffle_questions: true }) })
+      await request(`/admin/assessments/${selected.id}/sections`, { method: 'POST', body: JSON.stringify({ title: sectionTitle, display_order: selected.sections.length + 1, time_limit_minutes: null, marks_per_question: Number(marks), negative_marks: Number(negative), shuffle_questions: true }) })
       await onReloadSelected(selected.id)
     }, 'Section added to assessment.')
   }
@@ -181,7 +208,7 @@ function AssessmentPage({ assessments, categories, selected, report, saving, onO
     event.preventDefault()
     if (!selected) return
     await onRun(async () => {
-      await request(`/admin/assessments/${selected.id}/blueprints`, { method: 'POST', body: JSON.stringify({ category_id: blueprintCategory, difficulty: blueprintDifficulty || null, question_count: Number(questionCount), marks_per_question: Number(marks), negative_marks: 0 }) })
+      await request(`/admin/assessments/${selected.id}/blueprints`, { method: 'POST', body: JSON.stringify({ category_id: blueprintCategory, section_id: blueprintSection || null, difficulty: blueprintDifficulty || null, question_count: Number(questionCount), marks_per_question: Number(marks), negative_marks: Number(negative) }) })
       await onReloadSelected(selected.id)
     }, 'Blueprint requirement added.')
   }
@@ -205,19 +232,22 @@ function AssessmentPage({ assessments, categories, selected, report, saving, onO
     <div className="section-toolbar"><div><h2>Assessment library</h2><p className="muted">Create assessments, configure their sections and validate question quotas before publishing.</p></div><button className="button button-primary" onClick={() => setCreateOpen((open) => !open)}><CirclePlus size={17} />New assessment</button></div>
     {createOpen && <form className="panel form-panel" onSubmit={(event) => void createAssessment(event)}><div className="panel-heading"><div><h3>New assessment</h3><p>Assessment configuration is persisted by the API.</p></div></div><div className="form-grid"><label>Title<input required minLength={3} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Backend Engineering Screening" /></label><label>Type<select value={assessmentType} onChange={(event) => setAssessmentType(event.target.value as Assessment['assessment_type'])}><option value="technical">Technical</option><option value="psychometric">Psychometric</option><option value="mixed">Mixed</option></select></label><label>Duration (minutes)<input required type="number" min="1" value={minutes} onChange={(event) => setMinutes(event.target.value)} /></label><label className="span-two">Description<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} /></label></div><button className="button button-primary" disabled={saving}>Create draft</button></form>}
 
-    {selected && <section className="panel configure-panel"><div className="panel-heading"><div><span className="eyebrow">ASSESSMENT CONFIGURATION</span><h3>{selected.title}</h3><p>{selected.sections.length} section(s) · {selected.blueprints.length} blueprint rule(s)</p></div><button className="icon-button" onClick={onClose} aria-label="Close configuration">×</button></div>
-      <div className="config-columns"><div className="config-card"><h4>Sections</h4>{selected.sections.map((section) => <div className="compact-row" key={section.id}><strong>{section.display_order}. {section.title}</strong><span>{section.marks_per_question ?? 1} mark(s)</span></div>)}{selected.sections.length === 0 && <small className="muted">At least one section is required.</small>}<form className="inline-form" onSubmit={(event) => void addSection(event)}><input aria-label="Section title" required minLength={2} value={sectionTitle} onChange={(event) => setSectionTitle(event.target.value)} placeholder="Section title" /><button className="button button-secondary" disabled={saving}>Add section</button></form></div>
-      <div className="config-card"><h4>Blueprint quotas</h4>{selected.blueprints.map((blueprint) => <div className="compact-row" key={blueprint.id}><strong>{blueprint.category_name ?? categories.find((category) => category.id === blueprint.category_id)?.name ?? 'Category'} · {blueprint.difficulty ?? 'Any'}</strong><span>{blueprint.question_count} question(s)</span></div>)}{selected.blueprints.length === 0 && <small className="muted">Set the required category and question count.</small>}<form className="inline-form wrap-form" onSubmit={(event) => void addBlueprint(event)}><select aria-label="Question category" required value={blueprintCategory} onChange={(event) => setBlueprintCategory(event.target.value)}><option value="">Choose category</option>{categories.filter((category) => bool(category.is_active)).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><select aria-label="Difficulty" value={blueprintDifficulty} onChange={(event) => setBlueprintDifficulty(event.target.value)}><option value="">Any difficulty</option>{['easy', 'medium', 'hard', 'expert'].map((level) => <option key={level}>{level}</option>)}</select><input aria-label="Question count" type="number" min="1" required value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} /><button className="button button-secondary" disabled={saving}>Add quota</button></form></div></div>
+    {selected && <section className="panel configure-panel"><div className="panel-heading"><div><span className="eyebrow">ASSESSMENT CONFIGURATION</span><h3>{selected.title}</h3><p>{selected.sections.length} section(s) · {selected.blueprints.length} blueprint rule(s)</p></div><button className="icon-button" onClick={onClose} aria-label="Close configuration">×</button></div><form className="settings-form" onSubmit={(event) => void saveAssessment(event)}><label>Title<input required minLength={3} value={editTitle} onChange={(event) => setEditTitle(event.target.value)} /></label><label>Type<select value={editType} onChange={(event) => setEditType(event.target.value as Assessment['assessment_type'])}><option value="technical">Technical</option><option value="psychometric">Psychometric</option><option value="mixed">Mixed</option></select></label><label>Minutes<input type="number" min="1" required value={editMinutes} onChange={(event) => setEditMinutes(event.target.value)} /></label><label className="edit-description">Description<textarea rows={2} value={editDescription} onChange={(event) => setEditDescription(event.target.value)} /></label><label className="checkbox-setting"><input type="checkbox" checked={allowBack} onChange={(event) => setAllowBack(event.target.checked)} />Allow back navigation</label><label className="checkbox-setting"><input type="checkbox" checked={shuffle} onChange={(event) => setShuffle(event.target.checked)} />Shuffle questions</label><button className="button button-secondary" disabled={saving}>Save settings</button></form>
+      <div className="config-columns"><div className="config-card"><h4>Sections</h4>{selected.sections.map((section) => <div className="compact-row" key={section.id}><strong>{section.display_order}. {section.title}</strong><span>{section.marks_per_question ?? 1} mark(s)</span></div>)}{selected.sections.length === 0 && <small className="muted">At least one section is required.</small>}<form className="inline-form wrap-form" onSubmit={(event) => void addSection(event)}><input aria-label="Section title" required minLength={2} value={sectionTitle} onChange={(event) => setSectionTitle(event.target.value)} placeholder="Section title" /><input aria-label="Marks per question" type="number" min="1" value={marks} onChange={(event) => setMarks(event.target.value)} /><input aria-label="Negative marks" type="number" min="0" step="0.25" value={negative} onChange={(event) => setNegative(event.target.value)} /><button className="button button-secondary" disabled={saving}>Add section</button></form></div>
+      <div className="config-card"><h4>Blueprint quotas</h4>{selected.blueprints.map((blueprint) => <div className="compact-row" key={blueprint.id}><strong>{blueprint.category_name ?? categories.find((category) => category.id === blueprint.category_id)?.name ?? 'Category'} · {blueprint.difficulty ?? 'Any'}</strong><span>{blueprint.question_count} question(s)</span></div>)}{selected.blueprints.length === 0 && <small className="muted">Set the required category and question count.</small>}<form className="inline-form wrap-form" onSubmit={(event) => void addBlueprint(event)}><select aria-label="Section" value={blueprintSection} onChange={(event) => setBlueprintSection(event.target.value)}><option value="">First section</option>{selected.sections.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}</select><select aria-label="Question category" required value={blueprintCategory} onChange={(event) => setBlueprintCategory(event.target.value)}><option value="">Choose category</option>{categories.filter((category) => bool(category.is_active)).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><select aria-label="Difficulty" value={blueprintDifficulty} onChange={(event) => setBlueprintDifficulty(event.target.value)}><option value="">Any difficulty</option>{['easy', 'medium', 'hard', 'expert'].map((level) => <option key={level}>{level}</option>)}</select><input aria-label="Question count" type="number" min="1" required value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} /><button className="button button-secondary" disabled={saving}>Add quota</button></form></div></div>
       {report && <pre className="validation-report" role="status">{JSON.stringify(report, null, 2)}</pre>}
       <div className="config-actions"><button className="button button-secondary" onClick={() => void validate()} disabled={saving}>Validate blueprint</button><button className="button button-primary" onClick={() => void publish()} disabled={saving || bool(selected.is_published)}>{bool(selected.is_published) ? 'Published' : 'Publish assessment'}</button></div>
     </section>}
 
-    <div className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>Assessment</th><th>Type</th><th>Duration</th><th>Status</th><th>Action</th></tr></thead><tbody>{assessments.map((assessment) => <tr key={assessment.id}><td><strong>{assessment.title}</strong><small className="table-subtitle">{assessment.description || 'No description'}</small></td><td><span className="capitalize">{assessment.assessment_type}</span></td><td>{assessment.total_time_minutes ? `${assessment.total_time_minutes} min` : 'Untimed'}</td><td><span className={bool(assessment.is_published) ? 'pill pill-green' : 'pill pill-neutral'}>{bool(assessment.is_published) ? 'Published' : 'Draft'}</span></td><td><button className="text-button" onClick={() => void onOpen(assessment.id)}>Configure →</button></td></tr>)}</tbody></table></div>{assessments.length === 0 && <Empty text="No assessments found." />}</div>
+    <div className="panel table-panel"><div className="table-scroll"><table><thead><tr><th>Assessment</th><th>Type</th><th>Duration</th><th>Status</th><th>Action</th></tr></thead><tbody>{assessments.map((assessment) => <tr key={assessment.id}><td><strong>{assessment.title}</strong><small className="table-subtitle">{assessment.description || 'No description'}</small></td><td><span className="capitalize">{assessment.assessment_type}</span></td><td>{assessment.total_time_minutes ? `${assessment.total_time_minutes} min` : 'Untimed'}</td><td><span className={bool(assessment.is_published) ? 'pill pill-green' : 'pill pill-neutral'}>{bool(assessment.is_published) ? 'Published' : 'Draft'}</span></td><td><div className="row-actions"><button className="text-button" onClick={() => void onOpen(assessment.id)}>Configure →</button><button className="icon-button danger-hover" title="Archive assessment" aria-label={`Archive assessment ${assessment.title}`} onClick={() => { if (window.confirm(`Archive ${assessment.title}? Candidates will no longer be able to start it.`)) void onRun(async () => { await request(`/admin/assessments/${assessment.id}/archive`, { method: 'POST' }); await onCreated() }, 'Assessment archived.') }}><Archive size={16} /></button></div></td></tr>)}</tbody></table></div>{assessments.length === 0 && <Empty text="No assessments found." />}</div>
   </>
 }
 
 function QuestionPage({ questions, categories, search, onSearch, saving, onRun, onReload }: { questions: Question[]; categories: Category[]; search: string; onSearch: (value: string) => void; saving: boolean; onRun: (action: () => Promise<void>, successMessage: string) => Promise<void>; onReload: () => Promise<void> }) {
   const [formOpen, setFormOpen] = useState(false)
+  const [categoryOpen, setCategoryOpen] = useState(false)
+  const [categoryName, setCategoryName] = useState('')
+  const [categoryType, setCategoryType] = useState<Category['type']>('topic')
   const [category, setCategory] = useState('')
   const [stem, setStem] = useState('')
   const [kind, setKind] = useState<Question['question_type']>('mcq_single')
@@ -225,8 +255,17 @@ function QuestionPage({ questions, categories, search, onSearch, saving, onRun, 
   const [marks, setMarks] = useState('1')
   const [negative, setNegative] = useState('0')
   const [options, setOptions] = useState(['', '', '', ''])
-  const [correct, setCorrect] = useState(0)
+  const [correctOptions, setCorrectOptions] = useState<number[]>([0])
   const visible = questions.filter((question) => question.stem.toLowerCase().includes(search.toLowerCase()))
+
+  async function createCategory(event: FormEvent) {
+    event.preventDefault()
+    await onRun(async () => {
+      await request<Category>('/admin/categories', { method: 'POST', body: JSON.stringify({ name: categoryName, type: categoryType, parent_id: null, description: null }) })
+      setCategoryName(''); setCategoryOpen(false)
+      await onReload()
+    }, 'Category created.')
+  }
 
   async function createQuestion(event: FormEvent) {
     event.preventDefault()
@@ -240,7 +279,7 @@ function QuestionPage({ questions, categories, search, onSearch, saving, onRun, 
       difficulty,
       default_marks: Number(marks),
       negative_marks: kind === 'sjt' || kind === 'likert' ? 0 : Number(negative),
-      options: cleanOptions.map((option_text, index) => ({ option_text, display_order: index + 1, is_correct: kind === 'likert' ? false : kind === 'mcq_multi' ? index === correct : index === correct, ...(kind === 'likert' ? { likert_value: index + 1 } : {}) })),
+      options: cleanOptions.map((option_text, index) => ({ option_text, display_order: index + 1, is_correct: kind === 'likert' ? false : correctOptions.includes(index), ...(kind === 'likert' ? { likert_value: index + 1 } : {}) })),
       dimension_mappings: [],
     }
     await onRun(async () => {
@@ -251,8 +290,8 @@ function QuestionPage({ questions, categories, search, onSearch, saving, onRun, 
   }
 
   return <>
-    <div className="section-toolbar"><div><h2>Question bank</h2><p className="muted">Manage active items used by assessment blueprints.</p></div><button className="button button-primary" onClick={() => setFormOpen((open) => !open)}><CirclePlus size={17} />Add question</button></div>
-    {formOpen && <form className="panel form-panel" onSubmit={(event) => void createQuestion(event)}><div className="panel-heading"><div><h3>Create question</h3><p>Correct answers are only sent to the admin API.</p></div></div><div className="form-grid"><label className="span-two">Question prompt<textarea required minLength={5} rows={3} value={stem} onChange={(event) => setStem(event.target.value)} placeholder="Enter a clear question prompt" /></label><label>Category<select required value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Choose category</option>{categories.filter((item) => bool(item.is_active)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Question type<select value={kind} onChange={(event) => setKind(event.target.value as Question['question_type'])}>{[['mcq_single', 'Single answer'], ['mcq_multi', 'Multiple answer'], ['likert', 'Likert scale'], ['sjt', 'Situational judgement']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Difficulty<select value={difficulty} onChange={(event) => setDifficulty(event.target.value as Question['difficulty'])}>{['easy', 'medium', 'hard', 'expert'].map((item) => <option key={item}>{item}</option>)}</select></label><label>Marks<input type="number" min="1" required value={marks} onChange={(event) => setMarks(event.target.value)} /></label><label>Negative marks<input type="number" min="0" step="0.25" disabled={kind === 'sjt' || kind === 'likert'} value={kind === 'sjt' || kind === 'likert' ? '0' : negative} onChange={(event) => setNegative(event.target.value)} /></label></div><div className="option-editor"><h4>Answer options {kind === 'likert' && <small className="muted">(scale values 1 to 4)</small>}</h4>{options.map((option, index) => <div className="option-row" key={index}><input required aria-label={`Option ${index + 1}`} value={option} onChange={(event) => setOptions((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} /><label className="radio-label"><input type="radio" name="correct-answer" checked={kind !== 'likert' && correct === index} disabled={kind === 'likert'} onChange={() => setCorrect(index)} />{kind === 'likert' ? `Value ${index + 1}` : 'Correct'}</label></div>)}</div><button className="button button-primary" disabled={saving}>Save question</button></form>}
+    <div className="section-toolbar"><div><h2>Question bank</h2><p className="muted">Manage active items used by assessment blueprints.</p></div><div className="toolbar-actions"><button className="button button-secondary" onClick={() => setCategoryOpen((open) => !open)}>New category</button><button className="button button-primary" onClick={() => setFormOpen((open) => !open)}><CirclePlus size={17} />Add question</button></div></div>{categoryOpen && <form className="panel form-panel" onSubmit={(event) => void createCategory(event)}><div className="form-grid"><label>Category name<input required minLength={2} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g. Data Structures" /></label><label>Category type<select value={categoryType} onChange={(event) => setCategoryType(event.target.value as Category['type'])}>{['domain', 'topic', 'skill', 'sub_skill'].map((type) => <option key={type}>{type}</option>)}</select></label></div><button className="button button-primary" disabled={saving}>Create category</button></form>}
+    {formOpen && <form className="panel form-panel" onSubmit={(event) => void createQuestion(event)}><div className="panel-heading"><div><h3>Create question</h3><p>Correct answers are only sent to the admin API.</p></div></div><div className="form-grid"><label className="span-two">Question prompt<textarea required minLength={5} rows={3} value={stem} onChange={(event) => setStem(event.target.value)} placeholder="Enter a clear question prompt" /></label><label>Category<select required value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Choose category</option>{categories.filter((item) => bool(item.is_active)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Question type<select value={kind} onChange={(event) => setKind(event.target.value as Question['question_type'])}>{[['mcq_single', 'Single answer'], ['mcq_multi', 'Multiple answer'], ['likert', 'Likert scale'], ['sjt', 'Situational judgement']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Difficulty<select value={difficulty} onChange={(event) => setDifficulty(event.target.value as Question['difficulty'])}>{['easy', 'medium', 'hard', 'expert'].map((item) => <option key={item}>{item}</option>)}</select></label><label>Marks<input type="number" min="1" required value={marks} onChange={(event) => setMarks(event.target.value)} /></label><label>Negative marks<input type="number" min="0" step="0.25" disabled={kind === 'sjt' || kind === 'likert'} value={kind === 'sjt' || kind === 'likert' ? '0' : negative} onChange={(event) => setNegative(event.target.value)} /></label></div><div className="option-editor"><h4>Answer options {kind === 'likert' && <small className="muted">(scale values 1 to 4)</small>}</h4>{options.map((option, index) => <div className="option-row" key={index}><input required aria-label={`Option ${index + 1}`} value={option} onChange={(event) => setOptions((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder={`Option ${index + 1}`} /><label className="radio-label"><input type={kind === 'mcq_multi' ? 'checkbox' : 'radio'} name="correct-answer" checked={kind !== 'likert' && correctOptions.includes(index)} disabled={kind === 'likert'} onChange={() => setCorrectOptions((current) => kind === 'mcq_multi' ? current.includes(index) ? current.filter((value) => value !== index) : [...current, index] : [index])} />{kind === 'likert' ? `Value ${index + 1}` : 'Correct'}</label></div>)}</div><button className="button button-primary" disabled={saving}>Save question</button></form>}
     <div className="panel table-panel"><div className="table-toolbar"><div className="search-box"><Search size={17} /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search question text" /></div><span className="muted">{visible.length} questions</span></div><div className="table-scroll"><table><thead><tr><th>Question</th><th>Category</th><th>Type</th><th>Level</th><th>Options</th><th /></tr></thead><tbody>{visible.map((question) => <tr key={question.id}><td className="question-cell">{question.stem}</td><td>{question.category_name ?? categories.find((item) => item.id === question.category_id)?.name ?? '—'}</td><td><span className="tag">{question.question_type.replace('_', ' ')}</span></td><td><span className="capitalize">{question.difficulty}</span></td><td>{question.options.length}</td><td><button className="icon-button danger-hover" title="Archive question" aria-label={`Archive question ${question.stem}`} onClick={() => void onRun(async () => { await request(`/admin/questions/${question.id}/archive`, { method: 'PATCH', body: JSON.stringify({ is_archived: true }) }); await onReload() }, 'Question archived.')}><Archive size={16} /></button></td></tr>)}</tbody></table></div>{visible.length === 0 && <Empty text="No matching questions found." />}</div>
   </>
 }
@@ -266,4 +305,7 @@ function ResultsPage({ results }: { results: ResultRow[] }) {
 }
 
 function Empty({ text }: { text: string }) { return <div className="empty-state"><span className="empty-mark">—</span><p>{text}</p></div> }
+
+
+
 
